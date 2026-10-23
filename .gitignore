@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+dist/
+build/
+.pytest_cache/
+*.json
+!pyproject.toml
+
+# credentials (normally kept in ~/.config/search-insights-mcp)
+api-key
+client_secret_*.json

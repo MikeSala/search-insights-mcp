@@ -1,0 +1,23 @@
+[project]
+name = "search-insights-mcp"
+version = "0.2.0"
+description = "MCP server for Google Search Console, GA4, PageSpeed Insights and Chrome UX Report"
+requires-python = ">=3.11"
+authors = [{ name = "Maciej Sala" }, { name = "Michał Cholewski" }]
+license = { text = "MIT" }
+dependencies = [
+    "mcp>=1.2.0,<2",
+    "google-api-python-client>=2.150.0",
+    "google-auth>=2.35.0",
+    "google-auth-oauthlib>=1.2.0",
+]
+
+[project.scripts]
+search-insights-mcp = "search_insights_mcp.server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/search_insights_mcp"]
