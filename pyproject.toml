@@ -1,7 +1,7 @@
 [project]
 name = "search-insights-mcp"
-version = "0.2.0"
-description = "MCP server for Google Search Console, GA4, PageSpeed Insights and Chrome UX Report"
+version = "0.3.0"
+description = "MCP server for Google Search Console, GA4, PageSpeed Insights, Chrome UX Report and HAR page-weight audits"
 requires-python = ">=3.11"
 authors = [{ name = "Maciej Sala" }, { name = "Michał Cholewski" }]
 license = { text = "MIT" }
@@ -11,6 +11,9 @@ dependencies = [
     "google-auth>=2.35.0",
     "google-auth-oauthlib>=1.2.0",
 ]
+
+[project.optional-dependencies]
+browser = ["playwright>=1.63,<2"]
 
 [project.scripts]
 search-insights-mcp = "search_insights_mcp.server:main"

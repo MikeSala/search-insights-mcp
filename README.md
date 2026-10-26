@@ -5,7 +5,8 @@ Serwer MCP (FastMCP/stdio), który łączy w jednym miejscu dane o widoczności 
 - **Google Search Console**: zapytania, strony, indeksowanie, mapy witryn;
 - **Google Analytics 4**: dowolne raporty i ruch z asystentów AI;
 - **PageSpeed Insights**: Lighthouse i dane CrUX dla konkretnego adresu;
-- **Chrome UX Report**: Core Web Vitals od prawdziwych użytkowników i ich historia.
+- **Chrome UX Report**: Core Web Vitals od prawdziwych użytkowników i ich historia;
+- **HAR**: waga strony, prefetch i zasoby zewnętrzne zmierzone w Chrome w stałych warunkach.
 
 Bazuje na [stroniarz/gsc-mcp](https://github.com/stroniarz/gsc-mcp) autorstwa Michała Cholewskiego (MIT), rozszerzonym o GA4, PageSpeed i CrUX.
 
@@ -23,6 +24,8 @@ Bazuje na [stroniarz/gsc-mcp](https://github.com/stroniarz/gsc-mcp) autorstwa Mi
 | `ga4_ai_traffic` | sesje z asystentów AI (ChatGPT, Perplexity, Gemini, Copilot, Claude…) wg źródła, strony docelowej lub dnia, z udziałem w całym ruchu |
 | `psi_run` | PageSpeed Insights: wyniki Lighthouse, metryki laboratoryjne, dane CrUX strony i domeny, audyty do poprawy |
 | `crux_query` | Chrome UX Report: p75 Core Web Vitals z 28 dni albo tygodniowa historia |
+| `har_capture` | N wejść na stronę w Chrome bez cache i bez przewijania: żądania i transfer wg typów, prefetch, zasoby zewnętrzne, pobrane obrazy, nagłówki cache, LCP/FCP/CLS, mediany; zapisuje surowe pliki HAR |
+| `har_analyze` | podsumowanie pliku HAR (także z eksportu Chrome DevTools) i porównanie z plikiem bazowym, np. przed i po wdrożeniu |
 
 ## Uwierzytelnianie
 
@@ -56,6 +59,22 @@ Pierwsze wywołanie narzędzia GSC lub GA4 otworzy przeglądarkę. Przy ostrzeż
 uv venv && uv pip install -e .
 claude mcp add --scope user search-insights -- "$PWD/.venv/bin/search-insights-mcp"
 ```
+
+Narzędzia HAR wymagają opcjonalnej zależności z Playwright:
+
+```sh
+uv pip install -e '.[browser]'
+```
+
+Domyślnie używają zainstalowanego Google Chrome (`browser_channel="chrome"`), więc nie trzeba pobierać osobnej przeglądarki. Dla `browser_channel="chromium"` uruchom najpierw `.venv/bin/playwright install chromium`.
+
+### Warunki pomiaru HAR
+
+- Każde wejście to nowy kontekst przeglądarki z wyłączonym cache, bez przewijania, a zapis trwa `wait_s` sekund od startu nawigacji (domyślnie 7 s).
+- `device="desktop"` to 1440×900 przy DPR 2 i user agent Chrome na macOS; `device="mobile"` to Pixel 7. Rozmiar okna decyduje o tym, które linki trafią do prefetchu i które leniwe obrazy pobiorą się bez przewijania, więc porównuj tylko pomiary z tym samym `viewport` i `wait_s`.
+- Wykrywanie prefetchu jest dopasowane do Next.js: nagłówki `purpose` / `sec-purpose` oraz `prefetch` i `loadRoute` w stosie inicjatora.
+- `server_wait_ms.initial_static_median` to mediana czasu odpowiedzi serwera dla CSS i JS z pierwszej sekundy ładowania. Jeśli jest wyraźnie wyższa niż w pomiarze bazowym, czasy z tego pomiaru są zawyżone przez serwer, a nie przez kod.
+- Pliki HAR trafiają do `~/.cache/search-insights-mcp/har`, chyba że podasz `output_dir`.
 
 ## Zmienne środowiskowe
 

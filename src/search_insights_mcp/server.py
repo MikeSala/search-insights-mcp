@@ -1,7 +1,9 @@
-"""FastMCP server exposing Google Search Console, GA4 (Data API), PageSpeed Insights and CrUX.
+"""FastMCP server exposing Google Search Console, GA4 (Data API), PageSpeed Insights, CrUX
+and HAR page-weight audits.
 
 Auth: OAuth2 user-flow (default, supports domain properties) or Service Account
-(fallback via SEARCH_INSIGHTS_AUTH=sa). See auth.py.
+(fallback via SEARCH_INSIGHTS_AUTH=sa). See auth.py. HAR tools need no auth, only
+the optional "browser" extra (Playwright). See har.py.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from typing import Any
 from googleapiclient.errors import HttpError
 from mcp.server.fastmcp import FastMCP
 
+from search_insights_mcp import har as _har
 from search_insights_mcp.auth import (
     get_crux_service as _get_crux_service,
     get_ga4_admin_service as _get_ga4_admin_service,
@@ -657,6 +660,89 @@ def crux_query(
         }
     except HttpError as e:
         return {"error": _format_http_error(e)}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@mcp.tool()
+async def har_capture(
+    url: str,
+    device: str = "desktop",
+    runs: int = 3,
+    wait_s: float = 7.0,
+    viewport: str | None = None,
+    device_scale_factor: float | None = None,
+    throttling: str = "none",
+    output_dir: str | None = None,
+    browser_channel: str = "chrome",
+) -> dict[str, Any]:
+    """Load a page in headless Chrome under fixed conditions and summarise its network cost.
+
+    Each run uses a fresh browser context with the HTTP cache disabled, does not scroll,
+    and records everything requested within `wait_s` seconds from navigation start
+    (prefetches and lazy loads included). Raw HAR files are saved per run.
+
+    Args:
+        url: Full URL to load.
+        device: "desktop" (1440x900 @2x, Mac Chrome UA), "mobile" (Pixel 7) or any
+            Playwright device name, e.g. "iPhone 15".
+        runs: Number of independent loads; medians are returned alongside each run.
+        wait_s: Capture window from navigation start. Keep it equal between captures
+            you compare, because prefetch and lazy loading depend on time.
+        viewport: Override, e.g. "1920x1080". Decides which links and lazy images
+            land in or near the first view.
+        device_scale_factor: Override DPR; decides which srcset variant is fetched.
+        throttling: "none" (default) or "slow4g" (Lighthouse Slow 4G + 4x CPU).
+        output_dir: Where HAR files go. Defaults to ~/.cache/search-insights-mcp/har.
+        browser_channel: "chrome" (installed Google Chrome, default), "msedge" or
+            "chromium" (needs `playwright install chromium`).
+
+    Returns:
+        {"conditions", "median": {requests, transfer_kib, prefetch_*, lcp_ms, fcp_ms,
+         dom_content_loaded_ms, initial_static_server_wait_ms}, "runs": [{har, vitals, requests,
+         transfer_kib, by_type, prefetch, third_party, images, cache_control,
+         server_wait_ms, ...}]}
+        Prefetch detection is tuned for Next.js (purpose / sec-purpose headers and
+        prefetch / loadRoute in initiator stacks). Compare timings only when
+        server_wait_ms is similar: a slow server inflates every timing in a run.
+    """
+    try:
+        return await _har.capture(
+            url,
+            device=device,
+            runs=runs,
+            wait_s=wait_s,
+            viewport=viewport,
+            device_scale_factor=device_scale_factor,
+            throttling=throttling,
+            output_dir=output_dir,
+            browser_channel=browser_channel,
+        )
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@mcp.tool()
+def har_analyze(path: str, baseline_path: str | None = None) -> dict[str, Any]:
+    """Summarise a HAR file and optionally compare it with a baseline HAR.
+
+    Works with HAR exports from Chrome DevTools (which include initiator stacks, so
+    prefetch detection is complete) and with files from har_capture.
+
+    Args:
+        path: HAR file to analyse (e.g. the capture after changes).
+        baseline_path: Optional HAR to compare against (e.g. the capture before changes).
+
+    Returns:
+        Without baseline: {"meta", "requests", "transfer_kib", "by_type", "prefetch",
+         "third_party", "images", "cache_control", "server_wait_ms", ...}.
+        With baseline: {"current", "baseline", "diff"}, where diff = current − baseline
+         for requests, transfer (KiB and %), prefetch, KiB per type and per third-party host.
+        meta.initiators_available is false for Playwright-recorded HARs, so prefetch
+        counts there rely on request headers only.
+    """
+    try:
+        return _har.analyze(path, baseline_path)
     except Exception as e:
         return {"error": str(e)}
 
